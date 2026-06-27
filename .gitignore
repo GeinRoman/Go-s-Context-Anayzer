@@ -1,0 +1,15 @@
+# Binaries
+*.exe
+*.test
+*.out
+cmd/context-analyzer/context-analyzer
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
