@@ -12,5 +12,5 @@ func TestContextAnalyzer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	analysistest.Run(t, testdata, ContextAnalyzer, "p")
+	analysistest.Run(t, testdata, ContextAnalyzer, "case1")
 }

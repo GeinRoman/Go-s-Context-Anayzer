@@ -1,4 +1,4 @@
-package p
+package case1
 
 import "context"
 
@@ -16,4 +16,5 @@ func h() {
 	ctx, cancel := context.WithCancel(context.Background()) // want "call to context.Background at line"
 	defer cancel()
 	_ = ctx
+	h2()
 }
