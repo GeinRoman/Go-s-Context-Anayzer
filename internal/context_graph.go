@@ -19,11 +19,19 @@ const (
 	ContextWithValue    ContextKind = "with_value"
 	ContextParam        ContextKind = "param"
 	ContextReturn       ContextKind = "return"
-	ContextMethodResult ContextKind = "method_result"
+	ContextCallResult   ContextKind = "call_result"
 	ContextField        ContextKind = "field"
 	ContextGlobal       ContextKind = "global"
-	ContextExternalCall ContextKind = "external_call"
 	ContextUnknown      ContextKind = "unknown"
+)
+
+type ContextCallKind string
+
+const (
+	ContextStaticCall   ContextCallKind = "static"
+	ContextMethodCall   ContextCallKind = "method"
+	ContextInvokeCall   ContextCallKind = "invoke"
+	ContextExternalCall ContextCallKind = "external"
 )
 
 type ContextNode struct {
@@ -53,8 +61,10 @@ type FunctionContextInfo struct {
 type ContextCall struct {
 	CallerFunc string
 	CalleeFunc string
+	Kind       ContextCallKind
 	Pos        token.Position
 	Args       []NodeID
+	Results    []NodeID
 }
 
 func NewContextGraph() *ContextGraph {

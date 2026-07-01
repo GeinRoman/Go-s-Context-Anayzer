@@ -45,17 +45,17 @@ func TestContextGraphExternalSourceKinds(t *testing.T) {
 	graph := NewContextGraph()
 	pos := token.Position{Filename: "handler.go", Line: 8, Column: 9}
 
-	method := graph.AddNode(ContextMethodResult, "case1.handler", pos, NoNode, "(*net/http.Request).Context")
+	method := graph.AddNode(ContextCallResult, "case1.handler", pos, NoNode, "(*net/http.Request).Context")
 	field := graph.AddNode(ContextField, "case1.worker", pos, NoNode, "Worker.ctx")
-	external := graph.AddNode(ContextExternalCall, "case1.f", pos, NoNode, "github.com/acme/lib.Context")
+	external := graph.AddNode(ContextCallResult, "case1.f", pos, NoNode, "github.com/acme/lib.Context")
 
-	if method.Kind != ContextMethodResult || method.Source != "(*net/http.Request).Context" {
+	if method.Kind != ContextCallResult || method.Source != "(*net/http.Request).Context" {
 		t.Fatalf("method node = %#v, want method result source", method)
 	}
 	if field.Kind != ContextField || field.Source != "Worker.ctx" {
 		t.Fatalf("field node = %#v, want field source", field)
 	}
-	if external.Kind != ContextExternalCall || external.Source != "github.com/acme/lib.Context" {
+	if external.Kind != ContextCallResult || external.Source != "github.com/acme/lib.Context" {
 		t.Fatalf("external node = %#v, want external call source", external)
 	}
 }
@@ -69,7 +69,9 @@ func TestContextGraphFunction(t *testing.T) {
 	info.Calls = append(info.Calls, ContextCall{
 		CallerFunc: "case1.f",
 		CalleeFunc: "case1.g",
+		Kind:       ContextStaticCall,
 		Args:       []NodeID{1},
+		Results:    []NodeID{2},
 	})
 
 	stored := graph.Function("case1.f")
@@ -84,5 +86,11 @@ func TestContextGraphFunction(t *testing.T) {
 	}
 	if len(stored.Calls) != 1 || stored.Calls[0].CalleeFunc != "case1.g" {
 		t.Fatalf("calls = %#v, want one call to case1.g", stored.Calls)
+	}
+	if stored.Calls[0].Kind != ContextStaticCall {
+		t.Fatalf("call kind = %q, want %q", stored.Calls[0].Kind, ContextStaticCall)
+	}
+	if len(stored.Calls[0].Results) != 1 || stored.Calls[0].Results[0] != 2 {
+		t.Fatalf("call results = %v, want [2]", stored.Calls[0].Results)
 	}
 }

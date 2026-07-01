@@ -35,8 +35,8 @@ func TestBuildContextGraphFromSSAWithParamsReturnsAndHTTP(t *testing.T) {
 	if counts[ContextReturn] != 3 {
 		t.Fatalf("return nodes = %d, want 3", counts[ContextReturn])
 	}
-	if counts[ContextMethodResult] != 1 {
-		t.Fatalf("method result nodes = %d, want 1", counts[ContextMethodResult])
+	if counts[ContextCallResult] != 2 {
+		t.Fatalf("call result nodes = %d, want 2", counts[ContextCallResult])
 	}
 	if counts[ContextTODO] != 1 {
 		t.Fatalf("todo nodes = %d, want 1", counts[ContextTODO])
@@ -45,8 +45,25 @@ func TestBuildContextGraphFromSSAWithParamsReturnsAndHTTP(t *testing.T) {
 		t.Fatalf("with value nodes = %d, want 1", counts[ContextWithValue])
 	}
 
-	if !hasNodeSourceContaining(graph, ContextMethodResult, "Request).Context") {
+	if !hasNodeSourceContaining(graph, ContextCallResult, "Request).Context") {
 		t.Fatal("missing method result node for http.Request.Context")
+	}
+	if !hasNodeSourceContaining(graph, ContextCallResult, "case2.makeContext") {
+		t.Fatal("missing call result node for case2.makeContext")
+	}
+
+	handler := graph.Function("case2.handler")
+	if len(handler.Calls) != 3 {
+		t.Fatalf("handler calls = %#v, want 3", handler.Calls)
+	}
+	if !hasCall(handler.Calls, ContextMethodCall, "Request).Context", 0, 1) {
+		t.Fatalf("missing method call result for Request.Context: %#v", handler.Calls)
+	}
+	if !hasCall(handler.Calls, ContextStaticCall, "case2.passContext", 1, 0) {
+		t.Fatalf("missing static context argument call to passContext: %#v", handler.Calls)
+	}
+	if !hasCall(handler.Calls, ContextStaticCall, "case2.makeContext", 1, 1) {
+		t.Fatalf("missing static context argument/result call to makeContext: %#v", handler.Calls)
 	}
 }
 
@@ -93,4 +110,26 @@ func hasNodeSourceContaining(graph *ContextGraph, kind ContextKind, source strin
 		}
 	}
 	return false
+}
+
+func hasCall(calls []ContextCall, kind ContextCallKind, callee string, contextArgCount int, resultCount int) bool {
+	for _, call := range calls {
+		if call.Kind != kind || !strings.Contains(call.CalleeFunc, callee) {
+			continue
+		}
+		if countNonZeroNodes(call.Args) == contextArgCount && len(call.Results) == resultCount {
+			return true
+		}
+	}
+	return false
+}
+
+func countNonZeroNodes(ids []NodeID) int {
+	count := 0
+	for _, id := range ids {
+		if id != NoNode {
+			count++
+		}
+	}
+	return count
 }

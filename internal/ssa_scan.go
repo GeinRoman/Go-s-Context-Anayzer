@@ -38,7 +38,7 @@ func scanFunction(pass *analysis.Pass, graph *ContextGraph, fn *ssa.Function) {
 		for _, instr := range block.Instrs {
 			switch instr := instr.(type) {
 			case *ssa.Call:
-				scanCall(pass, graph, fnName, values, instr)
+				scanCall(pass, graph, fnInfo, fnName, values, instr)
 			case *ssa.Extract:
 				if instr.Index == 0 {
 					if nodeID := values[instr.Tuple]; nodeID != NoNode {
@@ -60,7 +60,7 @@ func scanFunction(pass *analysis.Pass, graph *ContextGraph, fn *ssa.Function) {
 	}
 }
 
-func scanCall(pass *analysis.Pass, graph *ContextGraph, fnName string, values map[ssa.Value]NodeID, instr *ssa.Call) {
+func scanCall(pass *analysis.Pass, graph *ContextGraph, fnInfo *FunctionContextInfo, fnName string, values map[ssa.Value]NodeID, instr *ssa.Call) {
 	call := instr.Common()
 	pos := pass.Fset.Position(instr.Pos())
 
@@ -77,23 +77,61 @@ func scanCall(pass *analysis.Pass, graph *ContextGraph, fnName string, values ma
 		}
 	}
 
-	if !isContextType(instr.Type()) {
+	args, hasContextArg := contextCallArgs(values, call.Args)
+	results := []NodeID(nil)
+	if isContextType(instr.Type()) {
+		node := graph.AddNode(ContextCallResult, fnName, pos, NoNode, callSource(call))
+		values[instr] = node.ID
+		results = append(results, node.ID)
+	}
+
+	if !hasContextArg && len(results) == 0 {
 		return
 	}
 
-	kind := ContextUnknown
-	if call.IsInvoke() || call.Method != nil {
-		kind = ContextMethodResult
-	} else if callee := call.StaticCallee(); callee != nil {
+	fnInfo.Calls = append(fnInfo.Calls, ContextCall{
+		CallerFunc: fnName,
+		CalleeFunc: callSource(call),
+		Kind:       contextCallKind(pass, call),
+		Pos:        pos,
+		Args:       args,
+		Results:    results,
+	})
+}
+
+func contextCallArgs(values map[ssa.Value]NodeID, args []ssa.Value) ([]NodeID, bool) {
+	result := make([]NodeID, len(args))
+	hasContextArg := false
+
+	for i, arg := range args {
+		if !isContextType(arg.Type()) {
+			continue
+		}
+
+		hasContextArg = true
+		result[i] = values[arg]
+	}
+
+	return result, hasContextArg
+}
+
+func contextCallKind(pass *analysis.Pass, call *ssa.CallCommon) ContextCallKind {
+	if call.IsInvoke() {
+		return ContextInvokeCall
+	}
+	if call.Method != nil {
+		return ContextMethodCall
+	}
+	if callee := call.StaticCallee(); callee != nil {
 		if sig := callee.Signature; sig != nil && sig.Recv() != nil {
-			kind = ContextMethodResult
-		} else if callee.Pkg == nil || callee.Pkg.Pkg == nil || callee.Pkg.Pkg != pass.Pkg {
-			kind = ContextExternalCall
+			return ContextMethodCall
+		}
+		if callee.Pkg != nil && callee.Pkg.Pkg != nil && callee.Pkg.Pkg == pass.Pkg {
+			return ContextStaticCall
 		}
 	}
 
-	node := graph.AddNode(kind, fnName, pos, NoNode, callSource(call))
-	values[instr] = node.ID
+	return ContextExternalCall
 }
 
 func isContextType(t types.Type) bool {
