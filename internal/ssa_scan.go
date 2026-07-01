@@ -85,7 +85,9 @@ func scanCall(pass *analysis.Pass, graph *ContextGraph, fnName string, values ma
 	if call.IsInvoke() || call.Method != nil {
 		kind = ContextMethodResult
 	} else if callee := call.StaticCallee(); callee != nil {
-		if callee.Pkg == nil || callee.Pkg.Pkg == nil || callee.Pkg.Pkg != pass.Pkg {
+		if sig := callee.Signature; sig != nil && sig.Recv() != nil {
+			kind = ContextMethodResult
+		} else if callee.Pkg == nil || callee.Pkg.Pkg == nil || callee.Pkg.Pkg != pass.Pkg {
 			kind = ContextExternalCall
 		}
 	}
