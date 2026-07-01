@@ -1,0 +1,88 @@
+package internal
+
+import (
+	"go/token"
+	"testing"
+)
+
+func TestContextGraphAddNode(t *testing.T) {
+	graph := NewContextGraph()
+	pos := token.Position{Filename: "p.go", Line: 10, Column: 5}
+
+	root := graph.AddNode(ContextBackground, "case1.f", pos, NoNode, "context.Background")
+	child := graph.AddNode(ContextWithCancel, "case1.f", pos, root.ID, "context.WithCancel")
+
+	if root.ID != 1 {
+		t.Fatalf("root ID = %d, want 1", root.ID)
+	}
+	if child.ID != 2 {
+		t.Fatalf("child ID = %d, want 2", child.ID)
+	}
+	if child.ParentID != root.ID {
+		t.Fatalf("child parent ID = %d, want %d", child.ParentID, root.ID)
+	}
+	if root.Source != "context.Background" {
+		t.Fatalf("root source = %q, want context.Background", root.Source)
+	}
+	if len(graph.Roots) != 1 || graph.Roots[0] != root.ID {
+		t.Fatalf("roots = %v, want [%d]", graph.Roots, root.ID)
+	}
+	children := graph.Children[root.ID]
+	if len(children) != 1 || children[0] != child.ID {
+		t.Fatalf("children for root = %v, want [%d]", children, child.ID)
+	}
+
+	stored, ok := graph.Node(child.ID)
+	if !ok {
+		t.Fatalf("node %d not stored", child.ID)
+	}
+	if stored != child {
+		t.Fatal("stored node differs from returned node")
+	}
+}
+
+func TestContextGraphExternalSourceKinds(t *testing.T) {
+	graph := NewContextGraph()
+	pos := token.Position{Filename: "handler.go", Line: 8, Column: 9}
+
+	method := graph.AddNode(ContextMethodResult, "case1.handler", pos, NoNode, "(*net/http.Request).Context")
+	field := graph.AddNode(ContextField, "case1.worker", pos, NoNode, "Worker.ctx")
+	external := graph.AddNode(ContextExternalCall, "case1.f", pos, NoNode, "github.com/acme/lib.Context")
+
+	if method.Kind != ContextMethodResult || method.Source != "(*net/http.Request).Context" {
+		t.Fatalf("method node = %#v, want method result source", method)
+	}
+	if field.Kind != ContextField || field.Source != "Worker.ctx" {
+		t.Fatalf("field node = %#v, want field source", field)
+	}
+	if external.Kind != ContextExternalCall || external.Source != "github.com/acme/lib.Context" {
+		t.Fatalf("external node = %#v, want external call source", external)
+	}
+}
+
+func TestContextGraphFunction(t *testing.T) {
+	graph := NewContextGraph()
+
+	info := graph.Function("case1.f")
+	info.Params[0] = 1
+	info.Returns[0] = 2
+	info.Calls = append(info.Calls, ContextCall{
+		CallerFunc: "case1.f",
+		CalleeFunc: "case1.g",
+		Args:       []NodeID{1},
+	})
+
+	stored := graph.Function("case1.f")
+	if stored != info {
+		t.Fatal("function info was not reused")
+	}
+	if stored.Params[0] != 1 {
+		t.Fatalf("param node = %d, want 1", stored.Params[0])
+	}
+	if stored.Returns[0] != 2 {
+		t.Fatalf("return node = %d, want 2", stored.Returns[0])
+	}
+	if len(stored.Calls) != 1 || stored.Calls[0].CalleeFunc != "case1.g" {
+		t.Fatalf("calls = %#v, want one call to case1.g", stored.Calls)
+	}
+}
