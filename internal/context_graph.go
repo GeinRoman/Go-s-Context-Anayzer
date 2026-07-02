@@ -63,8 +63,8 @@ type ContextCall struct {
 	CalleeFunc string
 	Kind       ContextCallKind
 	Pos        token.Position
-	Args       []NodeID
-	Results    []NodeID
+	Args       map[int]NodeID
+	Results    map[int]NodeID
 }
 
 func NewContextGraph() *ContextGraph {

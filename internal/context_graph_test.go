@@ -70,8 +70,8 @@ func TestContextGraphFunction(t *testing.T) {
 		CallerFunc: "case1.f",
 		CalleeFunc: "case1.g",
 		Kind:       ContextStaticCall,
-		Args:       []NodeID{1},
-		Results:    []NodeID{2},
+		Args:       map[int]NodeID{0: 1},
+		Results:    map[int]NodeID{0: 2},
 	})
 
 	stored := graph.Function("case1.f")
@@ -91,6 +91,6 @@ func TestContextGraphFunction(t *testing.T) {
 		t.Fatalf("call kind = %q, want %q", stored.Calls[0].Kind, ContextStaticCall)
 	}
 	if len(stored.Calls[0].Results) != 1 || stored.Calls[0].Results[0] != 2 {
-		t.Fatalf("call results = %v, want [2]", stored.Calls[0].Results)
+		t.Fatalf("call results = %v, want {0:2}", stored.Calls[0].Results)
 	}
 }

@@ -78,11 +78,11 @@ func scanCall(pass *analysis.Pass, graph *ContextGraph, fnInfo *FunctionContextI
 	}
 
 	args, hasContextArg := contextCallArgs(values, call.Args)
-	results := []NodeID(nil)
+	results := make(map[int]NodeID)
 	if isContextType(instr.Type()) {
 		node := graph.AddNode(ContextCallResult, fnName, pos, NoNode, callSource(call))
 		values[instr] = node.ID
-		results = append(results, node.ID)
+		results[0] = node.ID
 	}
 
 	if !hasContextArg && len(results) == 0 {
@@ -99,8 +99,8 @@ func scanCall(pass *analysis.Pass, graph *ContextGraph, fnInfo *FunctionContextI
 	})
 }
 
-func contextCallArgs(values map[ssa.Value]NodeID, args []ssa.Value) ([]NodeID, bool) {
-	result := make([]NodeID, len(args))
+func contextCallArgs(values map[ssa.Value]NodeID, args []ssa.Value) (map[int]NodeID, bool) {
+	result := make(map[int]NodeID)
 	hasContextArg := false
 
 	for i, arg := range args {

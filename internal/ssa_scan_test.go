@@ -124,7 +124,7 @@ func hasCall(calls []ContextCall, kind ContextCallKind, callee string, contextAr
 	return false
 }
 
-func countNonZeroNodes(ids []NodeID) int {
+func countNonZeroNodes(ids map[int]NodeID) int {
 	count := 0
 	for _, id := range ids {
 		if id != NoNode {
