@@ -15,6 +15,7 @@ var ContextAnalyzer = &analysis.Analyzer{
 func run(pass *analysis.Pass) (any, error) {
 	ssa := pass.ResultOf[buildssa.Analyzer].(*buildssa.SSA)
 	graph := BuildContextGraph(pass, ssa)
+	ConnectContextFunctions(graph)
 	_ = graph
 
 	return nil, nil

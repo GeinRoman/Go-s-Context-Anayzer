@@ -103,6 +103,40 @@ func (g *ContextGraph) Node(id NodeID) (*ContextNode, bool) {
 	return node, ok
 }
 
+func (g *ContextGraph) SetParent(nodeID NodeID, parentID NodeID) bool {
+	node, ok := g.Nodes[nodeID]
+	if !ok || node.ParentID == parentID {
+		return ok
+	}
+	if parentID != NoNode {
+		if _, ok := g.Nodes[parentID]; !ok {
+			return false
+		}
+	}
+
+	g.removeChild(node.ParentID, nodeID)
+	node.ParentID = parentID
+	if parentID == NoNode {
+		g.Roots = appendNodeID(g.Roots, nodeID)
+	} else {
+		g.Children[parentID] = appendNodeID(g.Children[parentID], nodeID)
+	}
+
+	return true
+}
+
+func (g *ContextGraph) removeChild(parentID NodeID, childID NodeID) {
+	if parentID == NoNode {
+		g.Roots = removeNodeID(g.Roots, childID)
+		return
+	}
+
+	g.Children[parentID] = removeNodeID(g.Children[parentID], childID)
+	if len(g.Children[parentID]) == 0 {
+		delete(g.Children, parentID)
+	}
+}
+
 func (g *ContextGraph) Function(fn string) *FunctionContextInfo {
 	info, ok := g.Funcs[fn]
 	if ok {
@@ -117,4 +151,22 @@ func (g *ContextGraph) Function(fn string) *FunctionContextInfo {
 	g.Funcs[fn] = info
 
 	return info
+}
+
+func appendNodeID(ids []NodeID, id NodeID) []NodeID {
+	for _, existing := range ids {
+		if existing == id {
+			return ids
+		}
+	}
+	return append(ids, id)
+}
+
+func removeNodeID(ids []NodeID, id NodeID) []NodeID {
+	for i, existing := range ids {
+		if existing == id {
+			return append(ids[:i], ids[i+1:]...)
+		}
+	}
+	return ids
 }
