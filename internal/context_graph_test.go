@@ -18,8 +18,8 @@ func TestContextGraphAddNode(t *testing.T) {
 	if child.ID != 2 {
 		t.Fatalf("child ID = %d, want 2", child.ID)
 	}
-	if child.ParentID != root.ID {
-		t.Fatalf("child parent ID = %d, want %d", child.ParentID, root.ID)
+	if !containsNodeID(graph.ParentsOf(child.ID), root.ID) {
+		t.Fatalf("child parents = %v, want parent %d", graph.ParentsOf(child.ID), root.ID)
 	}
 	if root.Source != "context.Background" {
 		t.Fatalf("root source = %q, want context.Background", root.Source)
@@ -65,7 +65,7 @@ func TestContextGraphFunction(t *testing.T) {
 
 	info := graph.Function("case1.f")
 	info.Params[0] = 1
-	info.Returns[0] = 2
+	info.Returns[0] = []NodeID{2}
 	info.Calls = append(info.Calls, ContextCall{
 		CallerFunc: "case1.f",
 		CalleeFunc: "case1.g",
@@ -81,8 +81,8 @@ func TestContextGraphFunction(t *testing.T) {
 	if stored.Params[0] != 1 {
 		t.Fatalf("param node = %d, want 1", stored.Params[0])
 	}
-	if stored.Returns[0] != 2 {
-		t.Fatalf("return node = %d, want 2", stored.Returns[0])
+	if len(stored.Returns[0]) != 1 || stored.Returns[0][0] != 2 {
+		t.Fatalf("return nodes = %v, want [2]", stored.Returns[0])
 	}
 	if len(stored.Calls) != 1 || stored.Calls[0].CalleeFunc != "case1.g" {
 		t.Fatalf("calls = %#v, want one call to case1.g", stored.Calls)

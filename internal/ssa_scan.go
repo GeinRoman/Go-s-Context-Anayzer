@@ -53,7 +53,7 @@ func scanFunction(pass *analysis.Pass, graph *ContextGraph, fn *ssa.Function) {
 
 					parentID := values[result]
 					node := graph.AddNode(ContextReturn, fnName, pass.Fset.Position(instr.Pos()), parentID, fmt.Sprintf("return[%d]", i))
-					fnInfo.Returns[i] = node.ID
+					fnInfo.Returns[i] = append(fnInfo.Returns[i], node.ID)
 				}
 			}
 		}

@@ -21,10 +21,15 @@ func WriteContextGraph(g *ContextGraph, w io.Writer) {
 	fmt.Fprintln(w, "Nodes:")
 	for _, id := range sortedNodeIDs(g.Nodes) {
 		node := g.Nodes[id]
-		fmt.Fprintf(w, "  %d kind=%s func=%s parent=%d source=%q pos=%s\n", node.ID, node.Kind, node.Func, node.ParentID, node.Source, node.Pos)
+		fmt.Fprintf(w, "  %d kind=%s func=%s source=%q pos=%s\n", node.ID, node.Kind, node.Func, node.Source, node.Pos)
 	}
 
 	fmt.Fprintf(w, "Roots: %s\n", formatNodeIDs(g.Roots))
+
+	fmt.Fprintln(w, "Parents:")
+	for _, id := range sortedChildrenParents(g.Parents) {
+		fmt.Fprintf(w, "  %d <- %s\n", id, formatNodeIDs(g.Parents[id]))
+	}
 
 	fmt.Fprintln(w, "Children:")
 	for _, id := range sortedChildrenParents(g.Children) {
@@ -36,12 +41,30 @@ func WriteContextGraph(g *ContextGraph, w io.Writer) {
 		info := g.Funcs[fn]
 		fmt.Fprintf(w, "  %s\n", info.Func)
 		fmt.Fprintf(w, "    params: %s\n", formatIndexedNodes(info.Params))
-		fmt.Fprintf(w, "    returns: %s\n", formatIndexedNodes(info.Returns))
+		fmt.Fprintf(w, "    returns: %s\n", formatIndexedNodeIDs(info.Returns))
 		fmt.Fprintln(w, "    calls:")
 		for _, call := range info.Calls {
 			fmt.Fprintf(w, "      %s %s args=%s results=%s pos=%s\n", call.Kind, call.CalleeFunc, formatIndexedNodes(call.Args), formatIndexedNodes(call.Results), call.Pos)
 		}
 	}
+}
+
+func formatIndexedNodeIDs(nodes map[int][]NodeID) string {
+	if len(nodes) == 0 {
+		return "{}"
+	}
+
+	indexes := make([]int, 0, len(nodes))
+	for index := range nodes {
+		indexes = append(indexes, index)
+	}
+	sort.Ints(indexes)
+
+	parts := make([]string, 0, len(indexes))
+	for _, index := range indexes {
+		parts = append(parts, fmt.Sprintf("%d:%s", index, formatNodeIDs(nodes[index])))
+	}
+	return "{" + strings.Join(parts, ", ") + "}"
 }
 
 func sortedNodeIDs(nodes map[NodeID]*ContextNode) []NodeID {

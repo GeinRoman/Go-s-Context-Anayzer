@@ -17,7 +17,7 @@ func TestConnectContextFunctions(t *testing.T) {
 	receive := graph.Function("case2.receive")
 	receive.Params[0] = param.ID
 	makeContext := graph.Function("case2.makeContext")
-	makeContext.Returns[0] = ret.ID
+	makeContext.Returns[0] = []NodeID{ret.ID}
 	handler := graph.Function("case2.handler")
 	handler.Calls = append(handler.Calls,
 		ContextCall{
@@ -36,11 +36,11 @@ func TestConnectContextFunctions(t *testing.T) {
 
 	ConnectContextFunctions(graph)
 
-	if param.ParentID != arg.ID {
-		t.Fatalf("param parent = %d, want %d", param.ParentID, arg.ID)
+	if !containsNodeID(graph.ParentsOf(param.ID), arg.ID) {
+		t.Fatalf("param parents = %v, want %d", graph.ParentsOf(param.ID), arg.ID)
 	}
-	if result.ParentID != ret.ID {
-		t.Fatalf("result parent = %d, want %d", result.ParentID, ret.ID)
+	if !containsNodeID(graph.ParentsOf(result.ID), ret.ID) {
+		t.Fatalf("result parents = %v, want %d", graph.ParentsOf(result.ID), ret.ID)
 	}
 	if containsNodeID(graph.Roots, param.ID) {
 		t.Fatalf("param node %d is still a root: %v", param.ID, graph.Roots)

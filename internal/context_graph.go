@@ -35,18 +35,18 @@ const (
 )
 
 type ContextNode struct {
-	ID       NodeID
-	Kind     ContextKind
-	Func     string
-	Pos      token.Position
-	ParentID NodeID
-	Source   string
+	ID     NodeID
+	Kind   ContextKind
+	Func   string
+	Pos    token.Position
+	Source string
 }
 
 type ContextGraph struct {
 	nextID   NodeID
 	Nodes    map[NodeID]*ContextNode
 	Roots    []NodeID
+	Parents  map[NodeID][]NodeID
 	Children map[NodeID][]NodeID
 	Funcs    map[string]*FunctionContextInfo
 }
@@ -54,7 +54,7 @@ type ContextGraph struct {
 type FunctionContextInfo struct {
 	Func    string
 	Params  map[int]NodeID
-	Returns map[int]NodeID
+	Returns map[int][]NodeID
 	Calls   []ContextCall
 }
 
@@ -69,7 +69,9 @@ type ContextCall struct {
 
 func NewContextGraph() *ContextGraph {
 	return &ContextGraph{
+		Roots:    make([]NodeID, 0),
 		Nodes:    make(map[NodeID]*ContextNode),
+		Parents:  make(map[NodeID][]NodeID),
 		Children: make(map[NodeID][]NodeID),
 		Funcs:    make(map[string]*FunctionContextInfo),
 	}
@@ -80,19 +82,17 @@ func (g *ContextGraph) AddNode(kind ContextKind, fn string, pos token.Position, 
 	id := g.nextID
 
 	node := &ContextNode{
-		ID:       id,
-		Kind:     kind,
-		Func:     fn,
-		Pos:      pos,
-		ParentID: parentID,
-		Source:   source,
+		ID:     id,
+		Kind:   kind,
+		Func:   fn,
+		Pos:    pos,
+		Source: source,
 	}
 	g.Nodes[id] = node
+	g.Roots = appendNodeID(g.Roots, id)
 
-	if parentID == NoNode {
-		g.Roots = append(g.Roots, id)
-	} else {
-		g.Children[parentID] = append(g.Children[parentID], id)
+	if parentID != NoNode {
+		g.AddEdge(parentID, id)
 	}
 
 	return node
@@ -103,38 +103,29 @@ func (g *ContextGraph) Node(id NodeID) (*ContextNode, bool) {
 	return node, ok
 }
 
-func (g *ContextGraph) SetParent(nodeID NodeID, parentID NodeID) bool {
-	node, ok := g.Nodes[nodeID]
-	if !ok || node.ParentID == parentID {
-		return ok
+func (g *ContextGraph) AddEdge(parentID NodeID, childID NodeID) bool {
+	if parentID == NoNode || childID == NoNode {
+		return false
 	}
-	if parentID != NoNode {
-		if _, ok := g.Nodes[parentID]; !ok {
-			return false
-		}
+	if _, ok := g.Nodes[parentID]; !ok {
+		return false
 	}
-
-	g.removeChild(node.ParentID, nodeID)
-	node.ParentID = parentID
-	if parentID == NoNode {
-		g.Roots = appendNodeID(g.Roots, nodeID)
-	} else {
-		g.Children[parentID] = appendNodeID(g.Children[parentID], nodeID)
+	if _, ok := g.Nodes[childID]; !ok {
+		return false
 	}
 
+	g.Roots = removeNodeID(g.Roots, childID)
+	g.Parents[childID] = appendNodeID(g.Parents[childID], parentID)
+	g.Children[parentID] = appendNodeID(g.Children[parentID], childID)
 	return true
 }
 
-func (g *ContextGraph) removeChild(parentID NodeID, childID NodeID) {
-	if parentID == NoNode {
-		g.Roots = removeNodeID(g.Roots, childID)
-		return
-	}
+func (g *ContextGraph) ParentsOf(id NodeID) []NodeID {
+	return g.Parents[id]
+}
 
-	g.Children[parentID] = removeNodeID(g.Children[parentID], childID)
-	if len(g.Children[parentID]) == 0 {
-		delete(g.Children, parentID)
-	}
+func (g *ContextGraph) ChildrenOf(id NodeID) []NodeID {
+	return g.Children[id]
 }
 
 func (g *ContextGraph) Function(fn string) *FunctionContextInfo {
@@ -146,7 +137,7 @@ func (g *ContextGraph) Function(fn string) *FunctionContextInfo {
 	info = &FunctionContextInfo{
 		Func:    fn,
 		Params:  make(map[int]NodeID),
-		Returns: make(map[int]NodeID),
+		Returns: make(map[int][]NodeID),
 	}
 	g.Funcs[fn] = info
 

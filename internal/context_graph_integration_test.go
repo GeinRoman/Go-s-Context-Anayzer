@@ -48,6 +48,42 @@ func TestBuildContextGraphAndConnectContextFunctionsCase2(t *testing.T) {
 	assertCase2IntegratedConnections(t, graph)
 }
 
+func TestBuildContextGraphAndConnectContextFunctionsCase3(t *testing.T) {
+	graph := buildConnectedGraphForPackage(t, "case3")
+	counts := countNodesByKind(graph)
+
+	if counts[ContextBackground] != 1 {
+		t.Fatalf("background nodes = %d, want 1", counts[ContextBackground])
+	}
+	if counts[ContextTODO] != 1 {
+		t.Fatalf("todo nodes = %d, want 1", counts[ContextTODO])
+	}
+	if counts[ContextReturn] != 2 {
+		t.Fatalf("return nodes = %d, want 2", counts[ContextReturn])
+	}
+	if counts[ContextCallResult] != 2 {
+		t.Fatalf("call result nodes = %d, want 2", counts[ContextCallResult])
+	}
+
+	returns := graph.Function("case3.condition").Returns[0]
+	if len(returns) != 2 {
+		t.Fatalf("condition returns = %v, want two possible return nodes", returns)
+	}
+
+	results := findNodesSourceContaining(graph, ContextCallResult, "case3.condition")
+	if len(results) != 2 {
+		t.Fatalf("condition call results = %d, want 2", len(results))
+	}
+	for _, result := range results {
+		parents := graph.ParentsOf(result.ID)
+		for _, returnID := range returns {
+			if !containsNodeID(parents, returnID) {
+				t.Fatalf("condition result %d parents = %v, want return parent %d", result.ID, parents, returnID)
+			}
+		}
+	}
+}
+
 func buildConnectedGraphForPackage(t *testing.T, pkg string) *ContextGraph {
 	t.Helper()
 
@@ -86,30 +122,39 @@ func assertCase2IntegratedConnections(t *testing.T, graph *ContextGraph) {
 	}
 
 	passContextParam, _ := graph.Node(graph.Function("case2.passContext").Params[0])
-	if passContextParam == nil || passContextParam.ParentID != requestContext.ID {
-		t.Fatalf("passContext param parent = %#v, want request context node %d", passContextParam, requestContext.ID)
+	if passContextParam == nil || !containsNodeID(graph.ParentsOf(passContextParam.ID), requestContext.ID) {
+		t.Fatalf("passContext param parents = %v, want request context node %d", graph.ParentsOf(passContextParam.ID), requestContext.ID)
 	}
 
 	makeContextParam, _ := graph.Node(graph.Function("case2.makeContext").Params[0])
-	if makeContextParam == nil || makeContextParam.ParentID != requestContext.ID {
-		t.Fatalf("makeContext param parent = %#v, want request context node %d", makeContextParam, requestContext.ID)
+	if makeContextParam == nil || !containsNodeID(graph.ParentsOf(makeContextParam.ID), requestContext.ID) {
+		t.Fatalf("makeContext param parents = %v, want request context node %d", graph.ParentsOf(makeContextParam.ID), requestContext.ID)
 	}
 
-	makeContextReturn, _ := graph.Node(graph.Function("case2.makeContext").Returns[0])
+	makeContextReturnIDs := graph.Function("case2.makeContext").Returns[0]
 	makeContextResult := findNodeSourceContaining(graph, ContextCallResult, "case2.makeContext")
 	if makeContextResult == nil {
 		t.Fatal("missing makeContext result node")
 	}
-	if makeContextReturn == nil || makeContextResult.ParentID != makeContextReturn.ID {
-		t.Fatalf("makeContext result parent = %d, want return node %d", makeContextResult.ParentID, makeContextReturn.ID)
+	if len(makeContextReturnIDs) != 1 || !containsNodeID(graph.ParentsOf(makeContextResult.ID), makeContextReturnIDs[0]) {
+		t.Fatalf("makeContext result parents = %v, want return nodes %v", graph.ParentsOf(makeContextResult.ID), makeContextReturnIDs)
 	}
 }
 
 func findNodeSourceContaining(graph *ContextGraph, kind ContextKind, source string) *ContextNode {
+	nodes := findNodesSourceContaining(graph, kind, source)
+	if len(nodes) == 0 {
+		return nil
+	}
+	return nodes[0]
+}
+
+func findNodesSourceContaining(graph *ContextGraph, kind ContextKind, source string) []*ContextNode {
+	nodes := make([]*ContextNode, 0)
 	for _, node := range graph.Nodes {
 		if node.Kind == kind && strings.Contains(node.Source, source) {
-			return node
+			nodes = append(nodes, node)
 		}
 	}
-	return nil
+	return nodes
 }

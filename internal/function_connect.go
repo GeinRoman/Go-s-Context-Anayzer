@@ -25,7 +25,7 @@ func connectCallArgs(graph *ContextGraph, call ContextCall, callee *FunctionCont
 			continue
 		}
 
-		graph.SetParent(paramNodeID, argNodeID)
+		graph.AddEdge(argNodeID, paramNodeID)
 	}
 }
 
@@ -35,11 +35,12 @@ func connectCallResults(graph *ContextGraph, call ContextCall, callee *FunctionC
 			continue
 		}
 
-		returnNodeID := callee.Returns[index]
-		if returnNodeID == NoNode {
-			continue
-		}
+		for _, returnNodeID := range callee.Returns[index] {
+			if returnNodeID == NoNode {
+				continue
+			}
 
-		graph.SetParent(resultNodeID, returnNodeID)
+			graph.AddEdge(returnNodeID, resultNodeID)
+		}
 	}
 }
