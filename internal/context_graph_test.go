@@ -2,15 +2,24 @@ package internal
 
 import (
 	"go/token"
+	"strings"
 	"testing"
 )
+
+func testFunctionID(name string) FunctionID {
+	idx := strings.LastIndex(name, ".")
+	if idx == -1 {
+		return FunctionID{Name: name}
+	}
+	return FunctionID{Package: name[:idx], Name: name[idx+1:]}
+}
 
 func TestContextGraphAddNode(t *testing.T) {
 	graph := NewContextGraph()
 	pos := token.Position{Filename: "p.go", Line: 10, Column: 5}
 
-	root := graph.AddNode(ContextBackground, "case1.f", pos, NoNode, "context.Background")
-	child := graph.AddNode(ContextWithCancel, "case1.f", pos, root.ID, "context.WithCancel")
+	root := graph.AddNode(ContextBackground, testFunctionID("case1.f"), pos, NoNode, "context.Background")
+	child := graph.AddNode(ContextWithCancel, testFunctionID("case1.f"), pos, root.ID, "context.WithCancel")
 
 	if root.ID != 1 {
 		t.Fatalf("root ID = %d, want 1", root.ID)
@@ -45,9 +54,9 @@ func TestContextGraphExternalSourceKinds(t *testing.T) {
 	graph := NewContextGraph()
 	pos := token.Position{Filename: "handler.go", Line: 8, Column: 9}
 
-	method := graph.AddNode(ContextCallResult, "case1.handler", pos, NoNode, "(*net/http.Request).Context")
-	field := graph.AddNode(ContextField, "case1.worker", pos, NoNode, "Worker.ctx")
-	external := graph.AddNode(ContextCallResult, "case1.f", pos, NoNode, "github.com/acme/lib.Context")
+	method := graph.AddNode(ContextCallResult, testFunctionID("case1.handler"), pos, NoNode, "(*net/http.Request).Context")
+	field := graph.AddNode(ContextField, testFunctionID("case1.worker"), pos, NoNode, "Worker.ctx")
+	external := graph.AddNode(ContextCallResult, testFunctionID("case1.f"), pos, NoNode, "github.com/acme/lib.Context")
 
 	if method.Kind != ContextCallResult || method.Source != "(*net/http.Request).Context" {
 		t.Fatalf("method node = %#v, want method result source", method)
@@ -63,18 +72,18 @@ func TestContextGraphExternalSourceKinds(t *testing.T) {
 func TestContextGraphFunction(t *testing.T) {
 	graph := NewContextGraph()
 
-	info := graph.Function("case1.f")
+	info := graph.Function(testFunctionID("case1.f"))
 	info.Params[0] = 1
 	info.Returns[0] = []NodeID{2}
 	info.Calls = append(info.Calls, ContextCall{
-		CallerFunc: "case1.f",
-		CalleeFunc: "case1.g",
+		CallerFunc: testFunctionID("case1.f"),
+		CalleeFunc: testFunctionID("case1.g"),
 		Kind:       ContextStaticCall,
 		Args:       map[int]NodeID{0: 1},
 		Results:    map[int]NodeID{0: 2},
 	})
 
-	stored := graph.Function("case1.f")
+	stored := graph.Function(testFunctionID("case1.f"))
 	if stored != info {
 		t.Fatal("function info was not reused")
 	}
@@ -84,7 +93,7 @@ func TestContextGraphFunction(t *testing.T) {
 	if len(stored.Returns[0]) != 1 || stored.Returns[0][0] != 2 {
 		t.Fatalf("return nodes = %v, want [2]", stored.Returns[0])
 	}
-	if len(stored.Calls) != 1 || stored.Calls[0].CalleeFunc != "case1.g" {
+	if len(stored.Calls) != 1 || stored.Calls[0].CalleeFunc.String() != "case1.g" {
 		t.Fatalf("calls = %#v, want one call to case1.g", stored.Calls)
 	}
 	if stored.Calls[0].Kind != ContextStaticCall {

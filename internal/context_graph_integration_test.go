@@ -65,7 +65,7 @@ func TestBuildContextGraphAndConnectContextFunctionsCase3(t *testing.T) {
 		t.Fatalf("call result nodes = %d, want 2", counts[ContextCallResult])
 	}
 
-	returns := graph.Function("case3.condition").Returns[0]
+	returns := graph.FunctionByName("case3.condition").Returns[0]
 	if len(returns) != 2 {
 		t.Fatalf("condition returns = %v, want two possible return nodes", returns)
 	}
@@ -82,6 +82,47 @@ func TestBuildContextGraphAndConnectContextFunctionsCase3(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestBuildContextGraphAndConnectContextFunctionsCase4(t *testing.T) {
+	graph := buildConnectedGraphForPackage(t, "case4")
+	counts := countNodesByKind(graph)
+
+	if counts[ContextParam] < 6 {
+		t.Fatalf("param nodes = %d, want at least 6", counts[ContextParam])
+	}
+	if counts[ContextReturn] < 8 {
+		t.Fatalf("return nodes = %d, want at least 8", counts[ContextReturn])
+	}
+	if counts[ContextWithValue] < 3 {
+		t.Fatalf("with value nodes = %d, want at least 3", counts[ContextWithValue])
+	}
+	if counts[ContextWithCancel] != 1 {
+		t.Fatalf("with cancel nodes = %d, want 1", counts[ContextWithCancel])
+	}
+	if counts[ContextBackground] != 1 {
+		t.Fatalf("background nodes = %d, want 1", counts[ContextBackground])
+	}
+
+	for _, name := range []string{
+		"case4.base",
+		"case4.Wrapper.Wrap",
+		"case4.callFn",
+		"case4.useClosures",
+		"case4.factory",
+		"case4.useFactory",
+		"case4.useMethod",
+	} {
+		if graph.FunctionByName(name) == nil {
+			t.Fatalf("missing function info for %s", name)
+		}
+	}
+
+	if closureCount := countFunctionsContaining(graph, "$"); closureCount < 3 {
+		t.Fatalf("closure functions = %d, want at least 3", closureCount)
+	}
+	assertUniqueFunctionIDs(t, graph)
+	assertCase4MethodConnections(t, graph)
 }
 
 func buildConnectedGraphForPackage(t *testing.T, pkg string) *ContextGraph {
@@ -121,17 +162,17 @@ func assertCase2IntegratedConnections(t *testing.T, graph *ContextGraph) {
 		t.Fatal("missing request context node")
 	}
 
-	passContextParam, _ := graph.Node(graph.Function("case2.passContext").Params[0])
+	passContextParam, _ := graph.Node(graph.FunctionByName("case2.passContext").Params[0])
 	if passContextParam == nil || !containsNodeID(graph.ParentsOf(passContextParam.ID), requestContext.ID) {
 		t.Fatalf("passContext param parents = %v, want request context node %d", graph.ParentsOf(passContextParam.ID), requestContext.ID)
 	}
 
-	makeContextParam, _ := graph.Node(graph.Function("case2.makeContext").Params[0])
+	makeContextParam, _ := graph.Node(graph.FunctionByName("case2.makeContext").Params[0])
 	if makeContextParam == nil || !containsNodeID(graph.ParentsOf(makeContextParam.ID), requestContext.ID) {
 		t.Fatalf("makeContext param parents = %v, want request context node %d", graph.ParentsOf(makeContextParam.ID), requestContext.ID)
 	}
 
-	makeContextReturnIDs := graph.Function("case2.makeContext").Returns[0]
+	makeContextReturnIDs := graph.FunctionByName("case2.makeContext").Returns[0]
 	makeContextResult := findNodeSourceContaining(graph, ContextCallResult, "case2.makeContext")
 	if makeContextResult == nil {
 		t.Fatal("missing makeContext result node")
@@ -139,6 +180,65 @@ func assertCase2IntegratedConnections(t *testing.T, graph *ContextGraph) {
 	if len(makeContextReturnIDs) != 1 || !containsNodeID(graph.ParentsOf(makeContextResult.ID), makeContextReturnIDs[0]) {
 		t.Fatalf("makeContext result parents = %v, want return nodes %v", graph.ParentsOf(makeContextResult.ID), makeContextReturnIDs)
 	}
+}
+
+func assertCase4MethodConnections(t *testing.T, graph *ContextGraph) {
+	t.Helper()
+
+	wrap := graph.FunctionByName("case4.Wrapper.Wrap")
+	if wrap == nil {
+		t.Fatal("missing Wrapper.Wrap function")
+	}
+	if len(wrap.Params) == 0 || len(wrap.Returns[0]) == 0 {
+		t.Fatalf("Wrapper.Wrap info is incomplete: %#v", wrap)
+	}
+
+	wrapResult := findNodeSourceContaining(graph, ContextCallResult, "Wrap")
+	if wrapResult == nil {
+		t.Fatal("missing call result for Wrapper.Wrap")
+	}
+	for _, returnID := range wrap.Returns[0] {
+		if !containsNodeID(graph.ParentsOf(wrapResult.ID), returnID) {
+			t.Fatalf("Wrapper.Wrap result parents = %v, want return parent %d", graph.ParentsOf(wrapResult.ID), returnID)
+		}
+	}
+
+	base := graph.FunctionByName("case4.base")
+	if base == nil || len(base.Returns[0]) == 0 {
+		t.Fatalf("base info is incomplete: %#v", base)
+	}
+	baseResult := findNodeSourceContaining(graph, ContextCallResult, "case4.base")
+	if baseResult == nil {
+		t.Fatal("missing call result for base")
+	}
+	for _, returnID := range base.Returns[0] {
+		if !containsNodeID(graph.ParentsOf(baseResult.ID), returnID) {
+			t.Fatalf("base result parents = %v, want return parent %d", graph.ParentsOf(baseResult.ID), returnID)
+		}
+	}
+}
+
+func assertUniqueFunctionIDs(t *testing.T, graph *ContextGraph) {
+	t.Helper()
+
+	seen := make(map[string]FunctionID)
+	for id := range graph.Funcs {
+		key := id.String()
+		if existing, ok := seen[key]; ok {
+			t.Fatalf("duplicate function ID string %q for %#v and %#v", key, existing, id)
+		}
+		seen[key] = id
+	}
+}
+
+func countFunctionsContaining(graph *ContextGraph, needle string) int {
+	count := 0
+	for id := range graph.Funcs {
+		if strings.Contains(id.Name, needle) {
+			count++
+		}
+	}
+	return count
 }
 
 func findNodeSourceContaining(graph *ContextGraph, kind ContextKind, source string) *ContextNode {

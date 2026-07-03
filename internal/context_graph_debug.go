@@ -85,12 +85,12 @@ func sortedChildrenParents(children map[NodeID][]NodeID) []NodeID {
 	return ids
 }
 
-func sortedFunctionNames(funcs map[string]*FunctionContextInfo) []string {
-	names := make([]string, 0, len(funcs))
+func sortedFunctionNames(funcs map[FunctionID]*FunctionContextInfo) []FunctionID {
+	names := make([]FunctionID, 0, len(funcs))
 	for name := range funcs {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	sort.Slice(names, func(i, j int) bool { return names[i].String() < names[j].String() })
 	return names
 }
 

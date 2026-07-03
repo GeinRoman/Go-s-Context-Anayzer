@@ -1,7 +1,9 @@
 package internal
 
 import (
+	"fmt"
 	"go/token"
+	"slices"
 )
 
 type NodeID int
@@ -34,10 +36,37 @@ const (
 	ContextExternalCall ContextCallKind = "external"
 )
 
+type FunctionID struct {
+	Package string
+	Name    string
+	File    string
+	Line    int
+	Column  int
+}
+
+func (id FunctionID) String() string {
+	name := id.Name
+	if id.Package == "" {
+		if id.File == "" {
+			return name
+		}
+		return fmt.Sprintf("%s@%s:%d:%d", name, id.File, id.Line, id.Column)
+	}
+	if name == "" {
+		name = id.Package
+	} else {
+		name = id.Package + "." + name
+	}
+	if id.File == "" {
+		return name
+	}
+	return fmt.Sprintf("%s@%s:%d:%d", name, id.File, id.Line, id.Column)
+}
+
 type ContextNode struct {
 	ID     NodeID
 	Kind   ContextKind
-	Func   string
+	Func   FunctionID
 	Pos    token.Position
 	Source string
 }
@@ -48,19 +77,19 @@ type ContextGraph struct {
 	Roots    []NodeID
 	Parents  map[NodeID][]NodeID
 	Children map[NodeID][]NodeID
-	Funcs    map[string]*FunctionContextInfo
+	Funcs    map[FunctionID]*FunctionContextInfo
 }
 
 type FunctionContextInfo struct {
-	Func    string
+	Func    FunctionID
 	Params  map[int]NodeID
 	Returns map[int][]NodeID
 	Calls   []ContextCall
 }
 
 type ContextCall struct {
-	CallerFunc string
-	CalleeFunc string
+	CallerFunc FunctionID
+	CalleeFunc FunctionID
 	Kind       ContextCallKind
 	Pos        token.Position
 	Args       map[int]NodeID
@@ -73,11 +102,11 @@ func NewContextGraph() *ContextGraph {
 		Nodes:    make(map[NodeID]*ContextNode),
 		Parents:  make(map[NodeID][]NodeID),
 		Children: make(map[NodeID][]NodeID),
-		Funcs:    make(map[string]*FunctionContextInfo),
+		Funcs:    make(map[FunctionID]*FunctionContextInfo),
 	}
 }
 
-func (g *ContextGraph) AddNode(kind ContextKind, fn string, pos token.Position, parentID NodeID, source string) *ContextNode {
+func (g *ContextGraph) AddNode(kind ContextKind, fn FunctionID, pos token.Position, parentID NodeID, source string) *ContextNode {
 	g.nextID++
 	id := g.nextID
 
@@ -128,7 +157,7 @@ func (g *ContextGraph) ChildrenOf(id NodeID) []NodeID {
 	return g.Children[id]
 }
 
-func (g *ContextGraph) Function(fn string) *FunctionContextInfo {
+func (g *ContextGraph) Function(fn FunctionID) *FunctionContextInfo {
 	info, ok := g.Funcs[fn]
 	if ok {
 		return info
@@ -144,11 +173,28 @@ func (g *ContextGraph) Function(fn string) *FunctionContextInfo {
 	return info
 }
 
-func appendNodeID(ids []NodeID, id NodeID) []NodeID {
-	for _, existing := range ids {
-		if existing == id {
-			return ids
+func (g *ContextGraph) FunctionByName(name string) *FunctionContextInfo {
+	for id, info := range g.Funcs {
+		if id.String() == name || id.DisplayName() == name {
+			return info
 		}
+	}
+	return nil
+}
+
+func (id FunctionID) DisplayName() string {
+	if id.Package == "" {
+		return id.Name
+	}
+	if id.Name == "" {
+		return id.Package
+	}
+	return id.Package + "." + id.Name
+}
+
+func appendNodeID(ids []NodeID, id NodeID) []NodeID {
+	if slices.Contains(ids, id) {
+		return ids
 	}
 	return append(ids, id)
 }

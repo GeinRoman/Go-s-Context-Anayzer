@@ -52,7 +52,7 @@ func TestBuildContextGraphFromSSAWithParamsReturnsAndHTTP(t *testing.T) {
 		t.Fatal("missing call result node for case2.makeContext")
 	}
 
-	handler := graph.Function("case2.handler")
+	handler := graph.FunctionByName("case2.handler")
 	if len(handler.Calls) != 3 {
 		t.Fatalf("handler calls = %#v, want 3", handler.Calls)
 	}
@@ -114,7 +114,7 @@ func hasNodeSourceContaining(graph *ContextGraph, kind ContextKind, source strin
 
 func hasCall(calls []ContextCall, kind ContextCallKind, callee string, contextArgCount int, resultCount int) bool {
 	for _, call := range calls {
-		if call.Kind != kind || !strings.Contains(call.CalleeFunc, callee) {
+		if call.Kind != kind || !strings.Contains(call.CalleeFunc.String(), callee) {
 			continue
 		}
 		if countNonZeroNodes(call.Args) == contextArgCount && len(call.Results) == resultCount {
